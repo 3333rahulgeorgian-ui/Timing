@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flypast timing</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#14181f;--mute:#5b6472;--line:#d9dde3;--acc:#0a63c9;--ok:#127a3a;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0e13;--card:#151a22;--fg:#eef1f5;--mute:#99a3b2;--line:#2a313c;--acc:#5aa7ff;--ok:#4cd17e;--bad:#ff7b72}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:12px;max-width:480px;margin-inline:auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:20px;margin:4px 0}h2{font-size:15px;margin:0 0 8px}p{margin:4px 0;color:var(--mute);font-size:13px}
+.big{font:700 56px/1.05 ui-monospace,Menlo,monospace;text-align:center}.mid{font:700 30px ui-monospace,Menlo,monospace;text-align:center}
+.lab{text-align:center;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-top:10px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;color:var(--mute);display:block;min-width:0}
+input,select{box-sizing:border-box;width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+button{font-size:16px;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--acc);color:#fff}
+.adj{font-size:14px;padding:10px 2px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+</style><style>
+:root{--bg:#000;--card:#0e1116;--fg:#fff;--mute:#aab4c3;--line:#2a313c;--acc:#1d6fd6;--ok:#3ee07f;--bad:#ff6b61}
+body{padding:8px}section{margin-bottom:8px;padding:10px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}nav button{background:var(--card);border:1px solid var(--line);min-height:44px}
+nav button[aria-pressed=true]{background:var(--acc)}
+#v2{font-size:44px}#v1,#ias{font-size:52px}#phase{font-size:15px;color:var(--fg);margin:0}
+.duo{display:grid;grid-template-columns:1.3fr 1fr;gap:6px}.lab{margin-top:4px}
+.adj{min-height:48px;font-size:15px;background:#2a3342}#go,#rs{min-height:56px;font-size:20px}#rs{background:#2a3342}
+summary{padding:10px 0;color:var(--mute)}[hidden]{display:none!important}
+</style>
+</head><body>
+<nav><button type="button" id="tfly" aria-pressed="true">Fly</button><button type="button" id="tset" aria-pressed="false">Setup</button></nav>
+<div id="fly">
+<section><div id="phase" class="lab">Ready</div>
+<div id="l2" class="lab">Predicted</div><div id="v2" class="mid">--</div>
+<div class="duo"><div><div id="l1" class="lab">Hold exit in</div><div id="v1" class="big">--:--</div></div><div><div class="lab">IAS to fly</div><div id="ias" class="big">--</div></div></div>
+<div class="lab">GS needed <b id="gsn">--</b> · GS now <b id="gs">--</b> · <span id="gps">GPS off</span></div>
+<p id="msg" style="text-align:center"></p></section>
+<section><div class="lab">Time now <b id="now">--</b> · TOT <b id="curtot">--</b></div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px"><button type="button" class="adj" data-s="-120">−2 min</button><button type="button" class="adj" data-s="-60">−1 min</button><button type="button" class="adj" data-s="60">+1 min</button><button type="button" class="adj" data-s="120">+2 min</button><button type="button" class="adj" data-s="-10">−10 s</button><button type="button" class="adj" data-s="-5">−5 s</button><button type="button" class="adj" data-s="5">+5 s</button><button type="button" class="adj" data-s="10">+10 s</button></div></section>
+<div class="g" style="margin-bottom:8px"><button id="go">Start GPS</button><button id="rs">Reset</button><button id="fix" class="adj">Over fix now</button><button id="leave" class="adj">Leave hold now</button></div>
+<section style="padding:0;overflow:hidden"><canvas id="map" style="width:100%;height:320px;display:block"></canvas></section>
+</div>
+<div id="set" hidden>
+<h1>Setup</h1>
+<p id="offline" class="bad">Not yet saved for offline use.</p><p>Untested in flight. Not a certified navigation aid. Times are the phone's local time.</p>
+<section><h2>Timing</h2><div class="g">
+<label>Time on target<input id="tot" value="10:20:00"></label><label>Phone clock correction (s)<input id="off" type="number" value="0"></label></div></section>
+<section><h2>Type a new TOT</h2><div class="g"><label>New time on target<input id="rev" placeholder="10:21:30"></label><button id="apply">Apply</button></div><p id="revmsg"></p></section>
+<section><h2>Coordinates</h2><p>Degrees and minutes (N 20 00.0) or decimal degrees (20.0).</p><div class="g">
+<label>Waypoint (hold fix) latitude<input id="lat1" value="N 20 00.0"></label><label>Longitude<input id="lon1" value="E 075 00.0"></label>
+</div><p>Then add each waypoint in the order flown. The last one is the target.</p>
+<div id="wps"><div class="g wp"><label>Latitude<input class="la" value="N 20 00.0"></label><label>Longitude<input class="lo" value="E 075 10.6"></label></div>
+<div class="g wp"><label>Latitude<input class="la" value="N 20 08.0"></label><label>Longitude<input class="lo" value="E 075 19.0"></label></div></div>
+<div class="g" style="margin-top:8px"><button id="add" type="button">Add waypoint</button><button id="del" type="button">Remove last</button></div>
+<p id="run"></p></section>
+<section><h2>Race track hold</h2><div class="g">
+<label>Inbound course °T<input id="crs" type="number" value="90"></label><label>Turns<select id="dir"><option>Right</option><option>Left</option></select></label>
+<label>Nominal outbound (s)<input id="nom" type="number" value="60"></label><label>Bank angle °<input id="bank" type="number" value="25"></label></div></section>
+<section><h2>Speed and air</h2><div class="g">
+<label>Planned IAS (kt)<input id="vp" type="number" value="180"></label><label>Altitude on QNH (ft)<input id="alt" type="number" value="3000"></label>
+<label>QNH (hPa)<input id="qnh" type="number" value="1013"></label>
+<label>Minimum IAS<input id="vmin" type="number" value="160"></label><label>Maximum IAS<input id="vmax" type="number" value="210"></label>
+<label>Wind from °T<input id="wd" type="number" value="270"></label><label>Wind speed (kt)<input id="ws" type="number" value="15"></label>
+<label>Temperature °C<input id="oat" type="number" value="20"></label></div>
+<p id="pa"></p></section>
+<section><h2>Saved data</h2><p>Your entries are saved on this phone only.</p><button id="wipe">Clear saved data</button></section>
+</div>
+<script src="core.js"></script><script src="app.js"></script></body></html>
