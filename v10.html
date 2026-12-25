@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flypast timing</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#14181f;--mute:#5b6472;--line:#d9dde3;--acc:#0a63c9;--ok:#127a3a;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0e13;--card:#151a22;--fg:#eef1f5;--mute:#99a3b2;--line:#2a313c;--acc:#5aa7ff;--ok:#4cd17e;--bad:#ff7b72}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:12px;max-width:480px;margin-inline:auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:20px;margin:4px 0}h2{font-size:15px;margin:0 0 8px}p{margin:4px 0;color:var(--mute);font-size:13px}
+.big{font:700 56px/1.05 ui-monospace,Menlo,monospace;text-align:center}.mid{font:700 30px ui-monospace,Menlo,monospace;text-align:center}
+.lab{text-align:center;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-top:10px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;color:var(--mute);display:block;min-width:0}
+input,select{box-sizing:border-box;width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+button{font-size:16px;font-weight:600;padding:12px;border-radius:10px;border:0;background:var(--acc);color:#fff}
+.adj{font-size:14px;padding:10px 2px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+</style><style>
+:root{--bg:#000;--card:#0e1116;--fg:#fff;--mute:#aab4c3;--line:#2a313c;--acc:#1d6fd6;--ok:#3ee07f;--bad:#ff6b61}
+body{padding:8px}section{margin-bottom:8px;padding:10px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}nav button{background:var(--card);border:1px solid var(--line);min-height:44px}
+nav button[aria-pressed=true]{background:var(--acc)}
+#v2{font-size:44px}#v1,#ias{font-size:52px}#phase{font-size:15px;color:var(--fg);margin:0}
+.duo{display:grid;grid-template-columns:1.3fr 1fr;gap:6px}.lab{margin-top:4px}
+.adj{min-height:48px;font-size:15px;background:#2a3342}#go,#rs{min-height:56px;font-size:20px}#rs{background:#2a3342}
+summary{padding:10px 0;color:var(--mute)}[hidden]{display:none!important}
+</style>
+<style>#pad{position:fixed;left:0;right:0;bottom:0;background:#161b24;border-top:1px solid #2a313c;padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:9}
+.ph{text-align:center;margin-bottom:6px}.ph b{display:block;font:700 26px ui-monospace,Menlo,monospace}.ph span{font-size:12px;color:#aab4c3}
+.pk,.pf{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pf{margin-top:6px}#pad button{min-height:48px;background:#2a3342;font-size:22px;touch-action:manipulation}.pf button:last-child{background:#1d6fd6}</style></head><body>
+<nav><button type="button" id="tfly" aria-pressed="true">Fly</button><button type="button" id="tset" aria-pressed="false">Setup</button></nav>
+<div id="fly">
+<section><div id="phase" class="lab">Ready</div>
+<div id="l2" class="lab">Predicted</div><div id="v2" class="mid">--</div>
+<div id="ln" style="text-align:center;font-weight:700;font-size:19px;color:#ffd54f"></div>
+<div class="duo"><div><div id="l1" class="lab">Hold exit in</div><div id="v1" class="big">--:--</div></div><div><div class="lab">IAS to fly</div><div id="ias" class="big">--</div></div></div>
+<div class="lab">GS needed <b id="gsn">--</b> · GS now <b id="gs">--</b> · <span id="gps">GPS off</span></div>
+<p id="msg" style="text-align:center"></p></section>
+<section><div class="lab">Time now <b id="now">--</b> · TOT <b id="curtot">--</b></div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px"><button type="button" class="adj" data-s="-120">−2 min</button><button type="button" class="adj" data-s="-60">−1 min</button><button type="button" class="adj" data-s="60">+1 min</button><button type="button" class="adj" data-s="120">+2 min</button><button type="button" class="adj" data-s="-10">−10 s</button><button type="button" class="adj" data-s="-5">−5 s</button><button type="button" class="adj" data-s="5">+5 s</button><button type="button" class="adj" data-s="10">+10 s</button></div></section>
+<div class="g" style="margin-bottom:8px"><button id="go">Start GPS</button><button id="rs">Reset</button><button id="fix" class="adj">Over fix now</button><button id="leave" class="adj">Leave hold now</button></div>
+<section style="padding:0;overflow:hidden"><canvas id="map" style="width:100%;height:380px;display:block;touch-action:none"></canvas>
+<div style="display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:6px;padding:6px"><button type="button" id="mf" class="adj">Follow GPS</button><button type="button" id="mr" class="adj">Route</button><button type="button" id="mo" class="adj">−</button><button type="button" id="mi" class="adj">+</button></div></section>
+</div>
+<div id="set" hidden>
+<h1>Setup</h1>
+<p id="offline" class="bad">Not yet saved for offline use.</p><p>Untested in flight. Not a certified navigation aid. Times are the phone's local time.</p>
+<section><h2>Hold parameters</h2><div class="g">
+<label>Inbound course °T<input id="crs" type="number" value="90"></label><label>Turns<select id="dir"><option>Right</option><option>Left</option></select></label>
+<label>Nominal outbound (s)<input id="nom" type="number" value="60"></label><label>Bank angle °<input id="bank" type="number" value="25"></label></div>
+<div class="g" style="margin-top:8px"><button type="button" class="bk" data-b="25">Bank 25°</button><button type="button" class="bk" data-b="30">Bank 30°</button></div>
+<div id="holddg"></div><p id="holdlegs"></p><p id="holdinfo"></p></section>
+<section><h2>Timing</h2><div class="g">
+<label>Time on target<input id="tot" value="10:20:00"></label><label>Phone clock correction (s)<input id="off" type="number" value="0"></label></div></section>
+<section><h2>Type a new TOT</h2><div class="g"><label>New time on target<input id="rev" placeholder="10:21:30"></label><button id="apply">Apply</button></div><p id="revmsg"></p></section>
+<section><h2>Coordinates</h2><p>Degrees and minutes. Type only the digits and decimal point.</p><p><b>Before the hold</b> (optional), in the order flown:</p><div id="pres"></div>
+<div class="g" style="margin-bottom:10px"><button id="addpre" type="button">Add waypoint</button><button id="delpre" type="button">Remove last</button></div>
+<p><b>Hold fix</b></p><div class="g">
+<label>Waypoint (hold fix) latitude<input id="lat1" value="N 20° 00.0'"></label><label>Longitude<input id="lon1" value="E 075° 00.0'"></label>
+</div><p><b>After the hold:</b> add each waypoint in the order flown. The last one is the target.</p>
+<div id="wps"><div class="g wp"><label>Latitude<input class="la" value="N 20° 00.0'"></label><label>Longitude<input class="lo" value="E 075° 10.6'"></label></div>
+<div class="g wp"><label>Latitude<input class="la" value="N 20° 08.0'"></label><label>Longitude<input class="lo" value="E 075° 19.0'"></label></div></div>
+<div class="g" style="margin-top:8px"><button id="add" type="button">Add waypoint</button><button id="del" type="button">Remove last</button></div>
+<p id="run"></p></section>
+<section><h2>Speed and air</h2><div class="g">
+<label>Planned IAS (kt)<input id="vp" type="number" value="180"></label><label>Altitude on QNH (ft)<input id="alt" type="number" value="3000"></label>
+<label>QNH (hPa)<input id="qnh" type="number" value="1013"></label>
+<label>Minimum IAS<input id="vmin" type="number" value="160"></label><label>Maximum IAS<input id="vmax" type="number" value="210"></label>
+<label>Wind from °T<input id="wd" type="number" value="270"></label><label>Wind speed (kt)<input id="ws" type="number" value="15"></label>
+<label>Temperature °C<input id="oat" type="number" value="20"></label></div>
+<p id="pa"></p></section>
+<section><h2>Saved data</h2><p>Your entries are saved on this phone only.</p><button id="wipe">Clear saved data</button></section>
+</div>
+<script>
+const R=Math.PI/180;
+const tasFactor=(alt,oat)=>Math.sqrt((oat+273.15)/288.15/Math.pow(1-6.8756e-6*alt,5.2559));
+function wind(course,from,ws){const a=(from-course)*R;return{head:ws*Math.cos(a),cross:ws*Math.sin(a)}}
+function gsFrom(tas,course,from,ws){const w=wind(course,from,ws);return Math.sqrt(Math.max(0,tas*tas-w.cross*w.cross))-w.head}
+function iasFor(gs,course,from,ws,f){const w=wind(course,from,ws);return Math.hypot(gs+w.head,w.cross)/f}
+function hold(c,ws){const tas=c.vp*tasFactor(c.alt,c.oat);const tt=180/(1091*Math.tan(c.bank*R)/tas);
+ const gsi=gsFrom(tas,c.crs,c.wd,ws),gso=gsFrom(tas,c.crs+180,c.wd,ws),tail=-wind(c.crs,c.wd,ws).head;
+ const inbound=to=>Math.max(0,(gso*to-2*tail*tt)/gsi);
+ return{tt,gsi,gso,inbound,lap:to=>2*tt+to+inbound(to),
+  solve:T=>(T-2*tt*(1-tail/gsi))/(1+gso/gsi)}}
+/* laps and outbound time that best use the available seconds */
+function plan(c,avail){const h=hold(c,c.ws);let best={n:0,to:c.nom,res:avail,score:Math.abs(avail)};
+ for(let n=1;n<=60;n++){const to=Math.min(180,Math.max(30,h.solve(avail/n))),res=avail-n*h.lap(to),score=Math.abs(res)+Math.abs(to-c.nom)/1000;
+  if(score<best.score)best={n,to,res,score}}return best}
+function coord(text,isLat){const n=(text.match(/\d+(\.\d+)?/g)||[]).map(Number),h=(text.match(/[NSEW]/i)||[''])[0].toUpperCase();
+ if(!n.length||n.length>3||n[1]>=60||n[2]>=60||(h&&!(isLat?'NS':'EW').includes(h)))return NaN;
+ let v=n[0]+(n[1]||0)/60+(n[2]||0)/3600;if(h==='S'||h==='W'||text.trim()[0]==='-')v=-v;return Math.abs(v)<=(isLat?90:180)?v:NaN}
+/* great-circle true course and distance in NM */
+function leg(a,b,c,d){const p=a*R,q=c*R,l=(d-b)*R;
+ const dist=2*Math.asin(Math.sqrt(Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(l/2)**2))*3440.065;
+ const crs=(Math.atan2(Math.sin(l)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(l))/R+360)%360;return{crs,dist}}
+/* turn anticipation: lead distance, and the track distance saved by cutting the corner */
+function turn(c,from,to){const tas=c.vp*tasFactor(c.alt,c.oat),rad=tas/3600/(1091*Math.tan(c.bank*R)/tas*R);
+ const angle=Math.abs((to-from+540)%360-180),d=Math.min(angle,120)*R;return{angle,lead:rad*Math.tan(d/2),save:rad*(2*Math.tan(d/2)-d)}}
+/* turn from the present heading, then fly straight to a point: the shorter of left and right */
+function direct(hdg,brg,d,r){let best=null;for(const side of[1,-1]){
+  const cx=r*Math.sin((hdg+90*side)*R),cy=r*Math.cos((hdg+90*side)*R),x=d*Math.sin(brg*R)-cx,y=d*Math.cos(brg*R)-cy,m=Math.hypot(x,y);
+  if(m<r)continue;const crs=(Math.atan2(x,y)/R+side*Math.asin(r/m)/R+720)%360,angle=(((crs-hdg)*side)%360+360)%360,a=angle>359?0:angle,
+   line=Math.sqrt(m*m-r*r),len=r*a*R+line;if(!best||len<best.len)best={side,crs,angle:a,line,len}}
+ return best||{side:1,crs:brg,angle:0,line:d,len:d}}
+if(typeof module!=='undefined')module.exports={direct,tasFactor,gsFrom,iasFor,hold,plan};
+</script><script>
+const $=i=>document.getElementById(i),KEY='flypast';
+const secs=s=>{const p=s.trim().split(':').map(Number);return/^\d{1,2}:\d{2}(:\d{2})?$/.test(s.trim())?p[0]*3600+p[1]*60+(p[2]||0):NaN};
+const clock=t=>{t=((Math.round(t)%86400)+86400)%86400;return[t/3600,t/60%60,t%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':')};
+const mmss=t=>(t<0?'-':'')+Math.floor(Math.abs(Math.round(t))/60)+':'+String(Math.abs(Math.round(t))%60).padStart(2,'0');
+const F=['tot','off','lat1','lon1','crs','dir','nom','bank','vp','vmin','vmax','alt','qnh','wd','ws','oat'];
+const now=()=>{const d=new Date();return d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000+(+$('off').value||0)};
+let S={mode:'idle'},pos=null,watch=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify({f:Object.fromEntries(F.map(k=>[k,$(k).value])),p:[...document.querySelectorAll('.pre')].map(r=>[r.querySelector('.la').value,r.querySelector('.lo').value]),w:[...document.querySelectorAll('.wp')].map(r=>[r.querySelector('.la').value,r.querySelector('.lo').value])}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(!d)return;F.forEach(k=>$(k).value=d.f[k]);
+ while(document.querySelectorAll('.wp').length<d.w.length)addRow();while(document.querySelectorAll('.wp').length>d.w.length)delRow();
+ (d.p||[]).forEach(q=>addPre(...q));
+ document.querySelectorAll('.wp').forEach((r,i)=>{r.querySelector('.la').value=d.w[i][0];r.querySelector('.lo').value=d.w[i][1]})}catch(e){}}
+function addRow(){const r=document.querySelectorAll('.wp'),n=r[r.length-1].cloneNode(true);n.querySelectorAll('input').forEach(i=>{i.value='';i.onchange=changed});$('wps').appendChild(n)}
+function addPre(la='',lo=''){const n=document.createElement('div');n.className='g pre';n.innerHTML='<label>Latitude<input class="la"></label><label>Longitude<input class="lo"></label>';
+ n.querySelector('.la').value=la;n.querySelector('.lo').value=lo;$('pres').appendChild(n);prepare()}
+function delRow(){const r=document.querySelectorAll('.wp');if(r.length>1)r[r.length-1].remove()}
+function cfg(){const c={};for(const k of['crs','nom','bank','vp','alt','qnh','vmin','vmax','wd','ws','oat']){c[k]=parseFloat($(k).value);if(!isFinite(c[k]))return null}
+ c.tot=secs($('tot').value);if(!isFinite(c.tot)||!(c.qnh>850&&c.qnh<1100)||c.vp<=0||c.bank<=0||c.bank>=60||c.vmin>c.vmax)return null;
+ c.alt+=145366.45*(1-Math.pow(c.qnh/1013.25,.190284));
+ c.pts=[[$('lat1'),$('lon1')],...[...document.querySelectorAll('.wp')].map(w=>[w.querySelector('.la'),w.querySelector('.lo')])].map(([a,o])=>[coord(a.value,true),coord(o.value,false)]);
+ if(c.pts.some(p=>!isFinite(p[0]+p[1])))return null;
+ c.pre=[...document.querySelectorAll('.pre')].map(w=>[coord(w.querySelector('.la').value,true),coord(w.querySelector('.lo').value,false)]);
+ if(c.pre.some(p=>!isFinite(p[0]+p[1])))return null;
+ c.legs=c.pts.slice(1).map((p,i)=>leg(...c.pts[i],...p));if(c.legs.some(l=>!(l.dist>0)))return null;
+ c.legs.forEach((l,i)=>{l.map=l.dist;l.turn=turn(c,i?c.legs[i-1].crs:c.crs,l.crs);l.dist=Math.max(.1,l.dist-l.turn.save)});return c}
+const fc=(c,crs)=>gsFrom(c.vp*tasFactor(c.alt,c.oat),crs,c.wd,c.ws);
+const runTime=c=>c.legs.reduce((a,l)=>a+l.dist/fc(c,l.crs)*3600,0);
+/* distance to the hold fix, through any waypoints still to be flown before it */
+function toHold(lat,lon){const c=S.c,p=[[lat,lon],...c.pre.slice(S.j),c.pts[0]];return p.slice(1).reduce((a,q,i)=>a+leg(...p[i],...q).dist,0)}
+const rest=(c,i)=>c.legs.slice(i+1).reduce((a,l)=>a+l.dist,0);
+/* north-up picture of the race track, to scale, with wind drift */
+function holdDiagram(c){const box=$('holddg'),txt=$('holdlegs');if(!c){box.innerHTML='';txt.textContent='';return}
+ const h=hold(c,c.ws),r=c.vp*tasFactor(c.alt,c.oat)*h.tt/3600/Math.PI,side=$('dir').value==='Right'?1:-1,W=0;
+ const x1=W*h.tt,x2=x1-h.gso*c.nom/3600,u=b=>[Math.sin(b*R),-Math.cos(b*R)],A=u(c.crs),B=u(c.crs+90*side);
+ const at=(a,l)=>[a*A[0]+l*B[0],a*A[1]+l*B[1]];
+ const legs=[p=>at(r*Math.sin(Math.PI*p)+x1*p,r*(1-Math.cos(Math.PI*p))),p=>at(x1+(x2-x1)*p,2*r),
+  p=>at(x2-r*Math.sin(Math.PI*p)+x1*p,r*(1+Math.cos(Math.PI*p))),p=>at((x2+x1)*(1-p),0)];
+ const pts=legs.flatMap(f=>Array.from({length:25},(_,i)=>f(i/24))),xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+ const x0=Math.min(...xs),y0=Math.min(...ys),dx=Math.max(...xs)-x0,dy=Math.max(...ys)-y0,k=Math.min(200/dx,120/dy);
+ const P=q=>[170+(q[0]-x0-dx/2)*k,115+(q[1]-y0-dy/2)*k],f=q=>P(q).map(v=>v.toFixed(1)).join(' ');
+ const arrow=(p,col,size)=>{const a=P(p),b=P(p.t),g=Math.atan2(b[1]-a[1],b[0]-a[0])/R;return`<path d="M${size} 0L${-size} ${-size*.8}L${-size} ${size*.8}Z" fill="${col}" transform="translate(${a[0]} ${a[1]}) rotate(${g})"/>`};
+ let out=`<svg viewBox="0 0 340 230" style="width:100%;display:block" role="img" aria-label="Diagram of the race track hold"><path d="M${pts.map(f).join('L')}Z" fill="none" stroke="#5aa7ff" stroke-width="3"/>`;
+ const names=['1','2','3','4'],cen=P(at((x1+x2)/2,r));
+ legs.forEach((fn,n)=>{const p=fn(.5);p.t=fn(.54);out+=arrow(p,'#fff',7);const q=P(p),v=[q[0]-cen[0],q[1]-cen[1]],m=Math.hypot(...v)||1;
+  out+=`<text x="${q[0]-v[0]/m*18}" y="${q[1]-v[1]/m*18+5}" fill="#fff" font-size="14" font-weight="700" text-anchor="middle">${names[n]}</text>`});
+ const [fx,fy]=P([0,0]),tail=[fx+B[0]*-34,fy+B[1]*-34];
+ out+=`<circle cx="${fx}" cy="${fy}" r="7" fill="#ffd54f"/><path d="M${tail[0]} ${tail[1]}L${fx+B[0]*-10} ${fy+B[1]*-10}" stroke="#ffd54f" stroke-width="2"/><text x="${tail[0]+B[0]*-10}" y="${tail[1]+B[1]*-10+4}" fill="#ffd54f" font-size="13" font-weight="700" text-anchor="middle">FIX: turn starts</text>`;
+ out+=`<text x="10" y="18" fill="#aab4c3" font-size="13">N ↑</text><g transform="translate(312 30) rotate(${c.wd+180})"><path d="M0 16V-16M-6 -8L0 -16L6 -8" fill="none" stroke="#3ee07f" stroke-width="3"/></g><text x="312" y="62" fill="#3ee07f" font-size="12" text-anchor="middle">Wind</text></svg>`;
+ box.innerHTML=out;const d=v=>String(Math.round(v+360)%360).padStart(3,'0')+'°T';
+ txt.textContent=`1: at the fix, turn ${side>0?'right':'left'}. 2: outbound. 3: turn ${side>0?'right':'left'}. 4: inbound to the fix. Inbound ${d(c.crs)}, ${Math.round(h.inbound(c.nom))} s. Outbound ${d(c.crs+180)}, ${Math.round(c.nom)} s. Shown without wind drift.`}
+function setup(){const c=cfg(),m=S.mode;
+ $('run').textContent=c?c.legs.map((l,i)=>`Leg ${i+1}: ${String(Math.round(l.crs)%360).padStart(3,'0')}°T, ${l.map.toFixed(1)} NM, turn ${Math.round(l.turn.angle)}° (start ${l.turn.lead.toFixed(1)} NM early)`).join(' · '):'Check the figures entered.';
+ if(c){const h=hold(c,c.ws),r=c.vp*tasFactor(c.alt,c.oat)*h.tt/3600/Math.PI;$('holdinfo').textContent=`Each 180° turn: ${Math.round(h.tt)} s. Radius ${r.toFixed(1)} NM. One lap with nominal outbound: ${mmss(h.lap(c.nom))}.`}else $('holdinfo').textContent='';
+ document.querySelectorAll('.bk').forEach(b=>b.style.background=+b.dataset.b===+$('bank').value?'#1d6fd6':'#2a3342');
+ holdDiagram(c);
+ $('pa').textContent=c?`Pressure altitude used: ${Math.round(c.alt)} ft`:'';
+ S=c?{c,mode:m==='idle'?'idle':'toFix',exit:c.tot-runTime(c),legs:[],i:0,j:0,min:1e9,last:0}:{mode:'idle'};drawRoute();render()}
+function changed(){save();setup()}
+function startRun(){S.spare=null;S.mode='run';S.i=0;S.min=1e9}
+/* called each time the aircraft passes the hold fix */
+function overFix(){if(!S.c)return;const c=S.c,p=plan(c,S.exit-now());S.spare=null;S.j=c.pre.length;S.p=p;S.last=now();S.min=1e9;
+ if(p.n===0&&!(pos&&Date.now()-pos.at<5000))return startRun();
+ const h=hold(c,c.ws),side=$('dir').value.toLowerCase();S.mode='hold';
+ S.legs=[[`Turn ${side} to outbound`,h.tt],['Outbound leg',p.to],[`Turn ${side} to inbound`,h.tt],['Inbound to the fix',h.inbound(p.to)]];S.start=now()}
+function update(lat,lon,kt,acc){const prev=pos;
+ if(kt==null&&prev){const dt=(Date.now()-prev.at)/1000;if(dt>0)kt=leg(prev.lat,prev.lon,lat,lon).dist/dt*3600}
+ let hdg=prev?prev.hdg:0;if(prev){const m=leg(prev.lat,prev.lon,lat,lon);if(m.dist>.005)hdg=m.crs}
+ pos={lat,lon,kt:kt||0,acc,hdg,at:Date.now()};
+ if(!(acc>500)){trail.push([lat,lon]);if(trail.length>3000)trail.shift()}
+ const c=S.c;if(!c||acc>500)return render();
+ if(S.mode==='toFix'&&S.j<c.pre.length){const d=leg(lat,lon,...c.pre[S.j]).dist;S.min=Math.min(S.min,d);
+   if(d<.6||(S.min<1.5&&d>S.min+.05)){S.j++;S.min=1e9}}
+ else if(S.mode==='toFix'||S.mode==='hold'){const d=leg(lat,lon,...c.pts[0]).dist,near=c.legs[0].turn.lead+.8;
+   S.min=Math.min(S.min,d);if(S.min<near&&d>S.min+.05&&now()-S.last>60)overFix()}
+ if(S.mode==='run'){const d=leg(lat,lon,...c.pts[S.i+1]).dist;S.min=Math.min(S.min,d);
+   if(S.i<c.legs.length-1){if(d<=c.legs[S.i+1].turn.lead+.15){S.i++;S.min=1e9}}
+   else if(d<.05||(S.min<.5&&d>S.min+.05)){S.mode='done';S.result=now()-c.tot}}
+ render()}
+/* leaving from where you are now: turn, run to the next point, then the remaining legs */
+function path(){const c=S.c,l=leg(pos.lat,pos.lon,...c.pts[1]),h=hold(c,c.ws),tas=c.vp*tasFactor(c.alt,c.oat),r=tas*h.tt/3600/Math.PI;
+ const p=direct(pos.hdg||0,l.crs,l.dist,r);
+ p.time=p.angle/180*h.tt+p.line/fc(c,p.crs)*3600+c.legs.slice(1).reduce((s,x)=>s+x.dist/fc(c,x.crs)*3600,0);return p}
+const word=e=>Math.abs(e)<=1?'ON TIME':Math.abs(Math.round(e))+' s '+(e>0?'LATE':'EARLY');
+function render(){drawRoute();const c=S.c,t=now(),set=(i,v)=>$(i).textContent=v;set('now',clock(t));
+ const age=pos?(Date.now()-pos.at)/1000:1e9,live=age<5&&pos.acc<=500;
+ set('gps',!pos?(watch==null?'GPS off':'Waiting for GPS'):live?`GPS ±${Math.round(pos.acc)} m`:'GPS LOST');$('gps').className=live?'ok':'bad';
+ set('curtot',c?clock(c.tot):'--');set('gs',live?Math.round(pos.kt):'--');
+ let ln='',err=null,gsn=null,ias=c?c.vp:null,msg='',phase=c?'Ready':'Check Setup',l1='Hold exit in',v1=c?S.exit-t:null;
+ if(c&&S.mode==='toFix'){const pre=S.j<c.pre.length,name=pre?'A'+(S.j+1):'hold fix';
+   phase='To '+name+(pos?` · ${leg(pos.lat,pos.lon,...(pre?c.pre[S.j]:c.pts[0])).dist.toFixed(1)} NM · ${String(Math.round(leg(pos.lat,pos.lon,...(pre?c.pre[S.j]:c.pts[0])).crs)%360).padStart(3,'0')}°T`:'');
+   if(live&&pos.kt>20){const eta=t+toHold(pos.lat,pos.lon)/pos.kt*3600;msg=`Hold fix at about ${clock(eta)}. Exit ${clock(S.exit)}.`;if(eta>S.exit)err=eta-S.exit}}
+ if(c&&S.mode==='hold'){let e=t-S.start,k=0;while(k<3&&e>S.legs[k][1])e-=S.legs[k++][1];
+   phase=S.legs[k][0]+' · '+mmss(S.legs[k][1]-e);err=S.p.n?-S.p.res:null;msg=S.p.n?`Laps including this one: ${S.p.n}. Outbound ${Math.round(S.p.to)} s.`:'Last part of the hold: leave when told.';
+   const lead=c.legs[0].turn.lead/fc(c,c.crs)*3600;
+   if(live){const p=path(),spare=c.tot-t-p.time,turnTo=p.angle<5?'fly':`turn ${p.side>0?'right':'left'} to`,to=`${turnTo} ${String(Math.round(p.crs)%360).padStart(3,'0')}°T`;
+     ln=`Leave now: ${word(-spare)} · ${to}`;
+     if(spare<=0&&(S.spare>0||S.p.n===0)){S.left=`LEAVE NOW: ${to}`;S.leftAt=t;startRun()}S.spare=spare}
+   else if(S.p.n===1&&k===3&&t>=S.exit-lead)startRun()}
+ if(c&&S.mode==='run'){const nx=c.pts[S.i+1],d=pos?(S.i===0?path().len:leg(pos.lat,pos.lon,...nx).dist):c.legs[S.i].dist,total=d+rest(c,S.i),left=c.tot-t,crs=c.legs[S.i].crs;
+   phase=`${S.i===c.legs.length-1?'To target':'To WP'+(S.i+1)} · ${d.toFixed(1)} NM · ${String(Math.round(pos?leg(pos.lat,pos.lon,...nx).crs:crs)%360).padStart(3,'0')}°T`;l1='Time to TOT';v1=left;
+   if(left>15){gsn=total/left*3600;const want=iasFor(gsn,crs,c.wd,c.ws,tasFactor(c.alt,c.oat));ias=Math.min(c.vmax,Math.max(c.vmin,want));
+     if(Math.abs(want-ias)>.5){msg=`On time needs ${Math.round(want)} kt IAS, outside your limits.`}}
+   else ias=null;
+   if(live&&pos.kt>20)err=t+total/pos.kt*3600-c.tot}
+ if(S.mode==='done'){phase='Over target';err=S.result;l1='Time to TOT';v1=0;ias=null}
+ if(S.mode!=='idle'&&!live&&S.mode!=='done'){msg='No GPS: position and speed are not updating.'}
+ if(S.mode==='run'&&S.left&&t-S.leftAt<20)ln=S.left;set('ln',ln);set('phase',phase);set('l1',l1);set('v1',v1==null?'--:--':mmss(v1));set('ias',ias==null?'--':Math.round(ias));set('gsn',gsn==null?'--':Math.round(gsn));set('msg',msg);
+ $('msg').className=/No GPS|limits/.test(msg)?'bad':'';
+ set('v2',err==null?'--':word(err));$('v2').className='mid '+(err!=null&&Math.abs(err)<=5?'ok':'bad')}
+/* moving map: street tiles (saved as viewed) with route, track and position */
+let trail=[],view={mode:'follow',z:12,lat:22,lon:79};const tiles=new Map();
+const world=(lat,lon,z)=>{const n=256*2**z,v=Math.sin(Math.max(-85,Math.min(85,lat))*R);return[(lon+180)/360*n,(.5-Math.log((1+v)/(1-v))/(4*Math.PI))*n]};
+const unworld=(x,y,z)=>{const n=256*2**z;return[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/R,x/n*360-180]};
+function tile(z,x,y){const key=z+'/'+x+'/'+y;let t=tiles.get(key);
+ if(!t||(t.failed&&Date.now()-t.failed>10000)){t=new Image();t.crossOrigin='anonymous';t.onload=()=>{t.ok=true;drawRoute()};t.onerror=()=>t.failed=Date.now();
+  t.src=`https://tile.openstreetmap.org/${key}.png`;tiles.set(key,t);if(tiles.size>250)tiles.delete(tiles.keys().next().value)}
+ return t}
+function aim(w,H){const pts=S.c?[...S.c.pre,...S.c.pts]:[];
+ if(view.mode==='follow'&&pos){view.lat=pos.lat;view.lon=pos.lon}
+ else if((view.mode==='route'||(view.mode==='follow'&&!pos))&&pts.length){const all=pts.map(p=>world(p[0],p[1],0)),xs=all.map(q=>q[0]),ys=all.map(q=>q[1]);
+  const x0=Math.min(...xs),x9=Math.max(...xs),y0=Math.min(...ys),y9=Math.max(...ys);
+  if(view.mode==='route')view.z=Math.max(3,Math.min(15,Math.floor(Math.log2(Math.min((w-80)/(x9-x0||1e-6),(H-80)/(y9-y0||1e-6))))));
+  [view.lat,view.lon]=unworld((x0+x9)/2,(y0+y9)/2,0)}}
+function drawRoute(){const cv=$('map'),w=cv.clientWidth,H=cv.clientHeight;if(!w||!cv.getContext)return;
+ const k=window.devicePixelRatio||1;cv.width=w*k;cv.height=H*k;const g=cv.getContext('2d');g.scale(k,k);aim(w,H);
+ const z=view.z,[cx,cy]=world(view.lat,view.lon,z),left=cx-w/2,top=cy-H/2,n=2**z;let missing=false;
+ g.fillStyle='#d8d5ce';g.fillRect(0,0,w,H);
+ for(let x=Math.floor(left/256);x<=Math.floor((left+w)/256);x++)for(let y=Math.floor(top/256);y<=Math.floor((top+H)/256);y++){
+  if(y<0||y>=n)continue;const t=tile(z,((x%n)+n)%n,y);if(t.ok)g.drawImage(t,x*256-left,y*256-top,256,256);else missing=true}
+ const P=p=>{const[a,b]=world(p[0],p[1],z);return[a-left,b-top]};
+ const line=(pts,col,width)=>{g.beginPath();g.strokeStyle=col;g.lineWidth=width;pts.forEach((p,i)=>i?g.lineTo(...P(p)):g.moveTo(...P(p)));g.stroke()};
+ const text=(t,x,y)=>{g.lineWidth=3;g.strokeStyle='#fff';g.strokeText(t,x,y);g.fillStyle='#000';g.fillText(t,x,y)};
+ const pre=S.c?S.c.pre:[],way=S.c?[...pre,...S.c.pts]:[];line(way,'#c2185b',3);line(trail,'#0d47a1',4);g.font='bold 13px system-ui';g.textAlign='center';
+ way.forEach((p,i)=>{const[a,b]=P(p),last=i===way.length-1;g.beginPath();g.arc(a,b,7,0,7);g.fillStyle=last?'#d32f2f':'#ffca28';g.fill();g.lineWidth=2;g.strokeStyle='#000';g.stroke();text(i<pre.length?'A'+(i+1):i===pre.length?'Hold fix':last?'Target':'WP'+(i-pre.length),a,b+23)});
+ if(pos){g.save();g.translate(...P([pos.lat,pos.lon]));g.rotate((pos.hdg||0)*R);g.beginPath();g.moveTo(0,-15);g.lineTo(11,12);g.lineTo(0,6);g.lineTo(-11,12);g.closePath();g.fillStyle='#1565ff';g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke();g.restore()}
+ const nm=156543.03*Math.cos(view.lat*R)/n/1852,bar=[.1,.2,.5,1,2,5,10,20,50,100,200,500].find(v=>v/nm>50)||500;
+ g.fillStyle='#000';g.fillRect(10,H-14,bar/nm,3);g.textAlign='left';text(bar+' NM',10,H-20);text('N ↑',10,20);
+ if(missing&&navigator.onLine===false)text('Map not saved for this area',10,40);
+ g.textAlign='right';text('© OpenStreetMap contributors',w-6,H-6)}
+const zoom=d=>{if(view.mode==='route')view.mode='free';view.z=Math.max(3,Math.min(17,view.z+d));drawRoute()};
+$('mi').onclick=()=>zoom(1);$('mo').onclick=()=>zoom(-1);
+$('mf').onclick=()=>{view.mode='follow';view.z=Math.max(view.z,12);drawRoute()};$('mr').onclick=()=>{view.mode='route';drawRoute()};
+let drag=null;
+$('map').onpointerdown=e=>{drag=[e.clientX,e.clientY];$('map').setPointerCapture?.(e.pointerId)};
+$('map').onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.abs(dx)+Math.abs(dy)<4)return;
+ const[x,y]=world(view.lat,view.lon,view.z);[view.lat,view.lon]=unworld(x-dx,y-dy,view.z);view.mode='free';drag=[e.clientX,e.clientY];drawRoute()};
+$('map').onpointerup=$('map').onpointercancel=()=>drag=null;
+const tab=f=>{$('fly').hidden=!f;$('set').hidden=f;$('tfly').setAttribute('aria-pressed',f);$('tset').setAttribute('aria-pressed',!f);scrollTo(0,0);if(f)drawRoute()};
+function revise(t){if(!S.c||S.mode==='done'||!(t>now())){$('revmsg').textContent='Enter a later time, as HH:MM:SS.';return}
+ $('tot').value=clock(t);save();S.c.tot=t;S.exit=t-runTime(S.c);$('revmsg').textContent='TOT now '+clock(t);
+ if(S.mode==='hold'){const total=S.legs.reduce((a,l)=>a+l[1],0),p=plan(S.c,S.exit-S.start-total);S.p={n:p.n+1,to:S.p.to,res:p.res}}render()}
+function confirmTap(id,label,fn){let a=null;$(id).onclick=()=>{if(!a){$(id).textContent='Tap again';a=setTimeout(()=>{a=null;$(id).textContent=label},3000);return}clearTimeout(a);a=null;$(id).textContent=label;fn()}}
+document.querySelectorAll('.bk').forEach(b=>b.onclick=()=>{$('bank').value=b.dataset.b;changed()});
+$('tfly').onclick=()=>tab(true);$('tset').onclick=()=>tab(false);
+$('go').onclick=()=>{if(watch!=null||!S.c)return;if(!navigator.geolocation){$('msg').textContent='This browser has no location access.';return}
+ S.mode='toFix';$('go').textContent='GPS on';
+ watch=navigator.geolocation.watchPosition(p=>{const k=p.coords;update(k.latitude,k.longitude,k.speed==null?null:k.speed*1.94384,k.accuracy)},
+  e=>{if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;$('go').textContent='Start GPS';$('msg').textContent='Location permission was refused. Allow it in Settings.'}},{enableHighAccuracy:true,maximumAge:0});
+ navigator.wakeLock?.request('screen').catch(()=>{})};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&watch!=null)navigator.wakeLock?.request('screen').catch(()=>{})});
+confirmTap('rs','Reset',()=>{setup()});confirmTap('leave','Leave hold now',()=>{if(S.c){startRun();render()}});confirmTap('wipe','Clear saved data',()=>{try{localStorage.removeItem(KEY)}catch(e){}location.reload()});
+$('fix').onclick=()=>{if(S.mode==='toFix'||S.mode==='hold'){overFix();render()}};
+$('apply').onclick=()=>revise(secs($('rev').value));
+document.querySelectorAll('.adj[data-s]').forEach(b=>b.onclick=()=>{if(S.c)revise(S.c.tot+Number(b.dataset.s))});
+document.querySelectorAll('input:not(#rev),#dir').forEach(e=>e.onchange=changed);
+$('addpre').onclick=()=>{addPre();changed()};$('delpre').onclick=()=>{const r=document.querySelectorAll('.pre');if(r.length){r[r.length-1].remove();changed()}};
+$('add').onclick=()=>{addRow();changed()};$('del').onclick=()=>{delRow();changed()};
+load();document.querySelectorAll('#lat1,.la,#lon1,.lo').forEach(e=>{if(e.value)e.value=format(e.matches('#lat1,.la')?'lat':'lon',e.value)});setup();setInterval(render,500);
+if('serviceWorker'in navigator&&window.isSecureContext){navigator.serviceWorker.register('sw10.js').catch(()=>{});
+ navigator.serviceWorker.ready.then(()=>{$('offline').textContent='Saved for offline use.';$('offline').className='ok'})}
+
+/* own keypad: only the keys each box needs, with spaces and colons filled in */
+const kind=e=>e.matches('#lat1,.la')?'lat':e.matches('#lon1,.lo')?'lon':e.matches('#tot,#rev')?'time':'num';
+function format(k,raw){
+ if(k==='time'){const d=raw.replace(/\D/g,'').slice(0,6);return d.replace(/(\d\d)(?=\d)/g,'$1:')}
+ if(k==='num')return raw;
+ const h=(raw.match(/[NE]/)||[k==='lat'?'N':'E'])[0],t=raw.replace(/[^\d.]/g,''),n=k==='lat'?2:3,deg=t.slice(0,n),min=t.slice(n);
+ return h+(deg?' '+deg:'')+(deg.length===n?'°':'')+(min?' '+min+"'":'')}
+const KEYS={time:['1','2','3','4','5','6','7','8','9',':','0','⌫'],lat:['1','2','3','4','5','6','7','8','9','.','0','⌫','N'],
+ lon:['1','2','3','4','5','6','7','8','9','.','0','⌫','E'],num:['1','2','3','4','5','6','7','8','9','.','0','⌫','−']};
+const HINT={time:'Hours, minutes, seconds, e.g. 102000',lat:'Degrees (2 digits) then minutes, e.g. 2708.59',lon:'Degrees (3 digits) then minutes, e.g. 07757.28',num:''};
+const pad=document.createElement('div');pad.id='pad';pad.hidden=true;document.body.appendChild(pad);
+let box=null,before='',fresh=true;
+function close(){if(!box)return;const b=box;box=null;pad.hidden=true;document.body.style.paddingBottom='';b.style.outline='';
+ if(b.value!==before&&b.id!=='rev')changed()}
+function press(key){if(key==='Done')return close();if(key==='Next'){const all=[...document.querySelectorAll('#set input')],i=all.indexOf(box);close();return all[i+1]?open(all[i+1]):null}
+ const k=kind(box);let v=box.value;
+ if(key==='Clear')v='';else if(key==='⌫')v=k==='lat'||k==='lon'?format(k,v.replace(/[^\dNE.]/g,'').slice(0,-1)):v.slice(0,-1).replace(/[ :]$/,'');
+ else if(key==='N'||key==='E')v=format(k,key+v.replace(/[NE]/g,''));
+ else if(key==='−')v=v.startsWith('-')?v.slice(1):'-'+v;
+ else{if(fresh)v='';if(key==='.'&&v.includes('.'))return;v=format(k,v+key)}
+ fresh=false;box.value=v;pad.querySelector('b').textContent=v||'—'}
+function open(e){if(box===e)return;close();box=e;before=e.value;fresh=true;const k=kind(e);
+ pad.innerHTML=`<div class="ph"><b>${e.value||'—'}</b><span>${HINT[k]}</span></div><div class="pk">${KEYS[k].map(x=>`<button type="button">${x}</button>`).join('')}</div><div class="pf"><button type="button">Clear</button><button type="button">Next</button><button type="button">Done</button></div>`;
+ pad.querySelector('b').textContent=e.value||'—';pad.hidden=false;e.style.outline='3px solid #1d6fd6';document.body.style.paddingBottom='380px';e.scrollIntoView({block:'center'})}
+pad.onclick=e=>{const b=e.target.closest('button');if(b&&box)press(b.textContent)};
+function prepare(){document.querySelectorAll('input').forEach(e=>{e.type='text';e.readOnly=true;e.inputMode='none'})}
+prepare();
+document.addEventListener('click',e=>{if(e.target.matches('input')){prepare();open(e.target)}else if(!e.target.closest('#pad')&&e.target.closest('button'))close()},true);
+</script></body></html>
